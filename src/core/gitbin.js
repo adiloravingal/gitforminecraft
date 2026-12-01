@@ -1,4 +1,4 @@
-// Which git to run. The app ships its own git (dugite) so kids never have to
+// Which git to run. The app ships its own git (dugite) so nobody has to
 // install anything. GitHub mode prefers the system git when there is one, since
 // that is where the user's SSH keys / credential helpers are set up.
 const fs = require('fs');

@@ -3,14 +3,14 @@
 One shared Minecraft Java (Fabric) world for a group of friends. **Anyone in the room can
 host it, wherever they are** — the world always follows the newest copy.
 
-Built so a 12-year-old can use it: no accounts, no Git, no port forwarding, no cost.
+Built so anyone can use it: no accounts, no Git, no port forwarding, no cost.
 
 1. Install the app → type your Minecraft name → **Create room** (you get a code like `moss-kite-ruby-42`)
 2. Friends install it → **Join a room** with that code
 3. Whoever wants to play presses **Start**. Everyone else sees the world in Minecraft's
    **Multiplayer → LAN** list, even from another house.
 
-Download page: `site/` (published to GitHub Pages). Not an official Minecraft product.
+Download page: https://freeminecrafthosting.adiloravingal.com (`site/`, published with GitHub Pages). Not an official Minecraft product.
 
 ## How it works
 
@@ -54,7 +54,7 @@ Download page: `site/` (published to GitHub Pages). Not an official Minecraft pr
 | `src/core/gitbin.js` | bundled git (dugite), system git for GitHub mode |
 | `ui/` | the app UI; `ui/scene.js` draws all artwork (no third-party images) |
 | `cloud/` | Cloudflare Worker + Durable Object backend ([cloud/README.md](cloud/README.md)) |
-| `site/` | download / help / parents page |
+| `site/` | download, install help, privacy and FAQ page |
 
 ## Develop
 

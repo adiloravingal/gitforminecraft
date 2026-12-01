@@ -68,14 +68,14 @@
     .mock.win .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
     .mock.win .btns span { border: 2px solid #fff; padding: 5px 16px; }
     .mock.term { background: #0a0b12; color: #c8cdea; font-family: ui-monospace, Menlo, monospace; border-radius: 8px; }
-    .parents { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .parents p { color: var(--muted); margin: 0; }
+    .privacy { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .privacy p { color: var(--muted); margin: 0; }
     details { border-top: 1px solid var(--line); padding: 14px 0; }
     details summary { cursor: pointer; font: 500 18px var(--px); }
     details p { color: var(--muted); margin: 10px 0 0; }
     footer { margin-top: 90px; color: var(--dim); font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 22px; }
     @media (max-width: 860px) {
-      .hero, .guide, .parents { grid-template-columns: 1fr; }
+      .hero, .guide, .privacy { grid-template-columns: 1fr; }
       .hero canvas { height: 360px; order: -1; }
       .steps { grid-template-columns: 1fr; }
       nav .links { display: none; }
@@ -86,7 +86,7 @@
   <canvas id="sky" aria-hidden="true"></canvas>
   <main>
     <nav><img src="icon.png" alt="" /> GitForMinecraft
-      <div class="links"><a href="#how">How it works</a><a href="#install">Install help</a><a href="#parents">For parents</a><a href="#faq">FAQ</a></div>
+      <div class="links"><a href="#how">How it works</a><a href="#install">Install help</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></div>
     </nav>
 
     <div class="hero">
@@ -157,11 +157,11 @@
       </div>
     </section>
 
-    <section id="parents">
-      <p class="eyebrow">For parents</p>
+    <section id="privacy">
+      <p class="eyebrow">Privacy &amp; safety</p>
       <h2>What this app does</h2>
-      <div class="parents">
-        <div class="panel"><h3>No accounts, no personal data</h3><p>Kids only type a nickname. There is no sign-up, no email, no chat, and no ads. The app keeps a random device id so it can tell computers apart.</p></div>
+      <div class="privacy">
+        <div class="panel"><h3>No accounts, no personal data</h3><p>You only type a nickname. There is no sign-up, no email, no chat, and no ads. The app keeps a random device id so it can tell computers apart.</p></div>
         <div class="panel"><h3>Who can join</h3><p>Only people who have the room code. Codes look like <code>moss-kite-ruby-42</code>, so they're hard to guess. Share them like a house key — only with friends.</p></div>
         <div class="panel"><h3>Where the world is stored</h3><p>On the computers of the friends in the room, plus a backup copy on a free Cloudflare server. Rooms that nobody uses for 90 days are deleted automatically.</p></div>
         <div class="panel"><h3>Minecraft itself</h3><p>Each player needs their own Minecraft: Java Edition account. Hosting starts Mojang's official server software and needs the Minecraft EULA to be accepted. The connection between friends is encrypted.</p></div>

@@ -11,7 +11,7 @@ const FILE = path.join(HOME, 'config.json');
 const DEFAULT_CLOUD_URL = 'https://gitforminecraft-rooms.gitforminecraft.workers.dev';
 // Where the app is published (download page + update checks).
 const APP_REPO = 'adiloravingal/gitforminecraft';
-const SITE_URL = 'https://adiloravingal.github.io/gitforminecraft/';
+const SITE_URL = 'https://freeminecrafthosting.adiloravingal.com/';
 
 const DEFAULTS = {
   room: null, // { code, name } when using a room on the free cloud
