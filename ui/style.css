@@ -300,3 +300,7 @@ select option { background: #14163a; }
 .room-code span { font: 600 22px var(--mono); letter-spacing: 0.02em; color: #fff; }
 .tile .code { font: 600 19px var(--mono); color: #fff; margin: 9px 0 6px; display: flex; align-items: center; gap: 10px; }
 @media (max-width: 760px) { .choose { grid-template-columns: 1fr; } }
+
+.update-chip { color: var(--gold); text-decoration: none; }
+.update-chip:hover { filter: brightness(1.2); }
+.tile .code .btn { margin-left: 2px; }

@@ -8,6 +8,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
+const { gitCommand, gitEnv } = require('./gitbin');
 
 const BATCH_BYTES = 2 * 1024 * 1024; // keep each upload small (free plan: ~10 ms CPU per request)
 
@@ -35,7 +36,7 @@ async function roomInfo(server, code) {
 // Run git and collect raw stdout (Buffer), optionally feeding stdin.
 function gitRaw(cwd, args, input) {
   return new Promise((resolve, reject) => {
-    const p = spawn('git', args, { cwd, windowsHide: true });
+    const p = spawn(gitCommand().bin, args, { cwd, windowsHide: true, env: gitEnv() });
     const out = [];
     let err = '';
     p.stdout.on('data', (d) => out.push(d));
@@ -60,6 +61,7 @@ class CloudRemote extends EventEmitter {
   }
 
   url(p) { return `${this.server}/v1/rooms/${this.code}${p}`; }
+  relayUrl() { return this.url('/relay').replace(/^http/, 'ws'); }
 
   async req(p, { method = 'GET', json, body, timeout = 120000, raw = false } = {}) {
     let lastErr;
@@ -260,7 +262,11 @@ class CloudRemote extends EventEmitter {
     let ws;
     try { ws = new WebSocket(wsUrl); } catch { return this.retryConnect(); }
     this.ws = ws;
-    ws.onopen = () => { this.backoff = 1000; this.ping = setInterval(() => { try { ws.send('ping'); } catch {} }, 45000); };
+    ws.onopen = () => {
+      this.backoff = 1000;
+      try { ws.send(JSON.stringify({ type: 'hello', machineId: this.machineId, name: this.name })); } catch {}
+      this.ping = setInterval(() => { try { ws.send('ping'); } catch {} }, 45000);
+    };
     ws.onmessage = (ev) => {
       if (ev.data === 'pong') return;
       try { const m = JSON.parse(ev.data); if (m.type === 'state') this.applyState(m.state); } catch {}

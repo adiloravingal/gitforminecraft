@@ -2,7 +2,7 @@
   "name": "gitforminecraft",
   "productName": "GitForMinecraft",
   "version": "1.0.0",
-  "description": "Host a shared Minecraft Java (Fabric) world from whoever is online, synced through a GitHub repository.",
+  "description": "Play a shared Minecraft Java (Fabric) world with friends: anyone in the room can host, wherever they are.",
   "main": "src/main.js",
   "bin": {
     "gitforminecraft": "src/headless.js"
@@ -13,7 +13,8 @@
     "dist": "electron-builder",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "dist:mac-x64": "npm_config_arch=x64 node node_modules/dugite/script/download-git.js && electron-builder --mac --x64"
   },
   "engines": {
     "node": ">=18.17"
@@ -28,29 +29,65 @@
       "assets/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "node_modules/dugite/git/**",
+      "node_modules/**/*.node",
+      "node_modules/**/prebuilds/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "adiloravingal",
+        "repo": "gitforminecraft",
+        "releaseType": "release"
+      }
+    ],
     "mac": {
       "target": [
         "dmg",
         "zip"
       ],
-      "category": "public.app-category.games"
+      "category": "public.app-category.games",
+      "icon": "assets/icon.png",
+      "artifactName": "GitForMinecraft-mac-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
     },
     "win": {
       "target": [
-        "nsis",
-        "portable"
-      ]
+        "nsis"
+      ],
+      "icon": "assets/icon.png",
+      "artifactName": "GitForMinecraft-windows-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
     },
     "linux": {
       "target": [
         "AppImage",
         "deb"
       ],
-      "category": "Game"
+      "category": "Game",
+      "icon": "assets/icon.png",
+      "artifactName": "GitForMinecraft-linux-${arch}.${ext}"
     }
   },
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
-  }
+  },
+  "dependencies": {
+    "dugite": "^3.3.3",
+    "electron-updater": "^6.8.11",
+    "hyperswarm": "^4.17.2"
+  },
+  "homepage": "https://adiloravingal.github.io/gitforminecraft/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/adiloravingal/gitforminecraft.git"
+  },
+  "author": "GitForMinecraft"
 }

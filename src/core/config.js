@@ -8,7 +8,10 @@ const HOME = process.env.GFM_HOME || path.join(os.homedir(), '.gitformc');
 const FILE = path.join(HOME, 'config.json');
 
 // Filled in after deploying ../../cloud (npm run deploy prints the URL).
-const DEFAULT_CLOUD_URL = '';
+const DEFAULT_CLOUD_URL = 'https://gitforminecraft-rooms.gitforminecraft.workers.dev';
+// Where the app is published (download page + update checks).
+const APP_REPO = 'adiloravingal/gitforminecraft';
+const SITE_URL = 'https://adiloravingal.github.io/gitforminecraft/';
 
 const DEFAULTS = {
   room: null, // { code, name } when using a room on the free cloud
@@ -50,6 +53,8 @@ function repoDirFor(url) {
 
 module.exports = {
   DEFAULT_CLOUD_URL,
+  APP_REPO,
+  SITE_URL,
   HOME,
   load,
   save,

@@ -1,6 +1,7 @@
 // Thin wrapper around the system `git` binary.
 const { spawn } = require('child_process');
 const os = require('os');
+const { gitCommand, gitEnv } = require('./gitbin');
 
 class GitError extends Error {
   constructor(args, code, stdout, stderr) {
@@ -65,13 +66,13 @@ class Git {
   run(args, { cwd = this.cwd, allowFail = false, quiet = false, env: extraEnv = null, nice = false, onProgress = null } = {}) {
     return new Promise((resolve, reject) => {
       if (!quiet) this.onLog(`$ git ${args.join(' ')}`);
-      const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', ...(extraEnv || {}) };
+      const env = gitEnv({ GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', ...(extraEnv || {}) });
       // SSH remotes (git@github.com:…): never hang on prompts, and trust GitHub's
       // host key on first use. Respect any ssh command the user configured.
       if (!env.GIT_SSH_COMMAND && !env.GIT_SSH && !Git.userSshCommand) {
         env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new';
       }
-      const p = spawn('git', [...this.baseArgs(), ...args], {
+      const p = spawn(gitCommand().bin, [...this.baseArgs(), ...args], {
         cwd,
         env,
         windowsHide: true,
@@ -89,7 +90,7 @@ class Git {
         partial = parts.pop();
         for (const line of parts) { const pr = parseProgress(line); if (pr) onProgress(pr); }
       });
-      p.on('error', (e) => reject(new Error(`Could not run git (${e.message}). Is Git installed?`)));
+      p.on('error', (e) => reject(new Error(`Could not run git (${e.message}). Try reinstalling the app.`)));
       p.on('close', (code) => {
         if (code === 0 || allowFail) resolve({ code, stdout: out, stderr: err, ok: code === 0 });
         else reject(new GitError(args, code, out, err));
@@ -108,7 +109,7 @@ class Git {
   // Called once at startup: did the user set core.sshCommand (e.g. Windows OpenSSH agent)?
   static async detectSshConfig() {
     Git.userSshCommand = await new Promise((resolve) => {
-      const p = spawn('git', ['config', '--global', 'core.sshCommand'], { windowsHide: true });
+      const p = spawn(gitCommand().bin, ['config', '--global', 'core.sshCommand'], { windowsHide: true, env: gitEnv() });
       let out = '';
       p.stdout.on('data', (d) => (out += d));
       p.on('error', () => resolve(''));
@@ -118,7 +119,7 @@ class Git {
 
   static async version() {
     return new Promise((resolve) => {
-      const p = spawn('git', ['--version'], { windowsHide: true });
+      const p = spawn(gitCommand().bin, ['--version'], { windowsHide: true, env: gitEnv() });
       let out = '';
       p.stdout.on('data', (d) => (out += d));
       p.on('error', () => resolve(null));

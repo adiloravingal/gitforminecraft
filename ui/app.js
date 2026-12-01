@@ -59,6 +59,10 @@ function githubSlug(url) {
 
 const worldName = () => (S.settings.room ? S.settings.room.name : (githubSlug(S.settings.repoUrl) || {}).repo) || 'Our world';
 const cloudWord = () => (S.settings.mode === 'room' ? 'the cloud' : 'GitHub');
+function inviteText() {
+  const r = S.settings.room;
+  return `Join my Minecraft world "${r.name}"!\n1. Download GitForMinecraft: ${S.siteUrl}\n2. Open it and choose "Join a room"\n3. Room code: ${r.code}`;
+}
 function copyCode(btn) {
   if (!S.settings.room) return;
   navigator.clipboard.writeText(S.settings.room.code);
@@ -120,6 +124,9 @@ function render() {
 
   renderStatusChip();
   renderLoader();
+  const up = $('#updateChip');
+  up.hidden = !S.update;
+  if (S.update) { up.textContent = `New version ${S.update.version} · Download`; up.href = S.update.url; }
   if (view === 'Setup') { fillSetup(); island('setupIsland').setState({ mode: 'on', color: COLORS.friend }); }
   if (view === 'Init') initView();
   if (view === 'Home') renderHome();
@@ -184,16 +191,22 @@ function heroHtml() {
             <button class="btn" id="syncBtn" ${busy || !S.serverReady ? 'disabled' : ''}>Sync now</button>
             <button class="btn" id="restartBtn" ${busy || !S.serverReady ? 'disabled' : ''}>Restart</button>
           </div>
-          ${shareLine()}`,
+          ${shareLine()}${meshLine()}`,
       };
-    case 'friend':
+    case 'friend': {
+      const t = S.tunnel;
+      const addr = t ? `localhost${t.port === 25565 ? '' : `:${t.port}`}` : L.address;
+      const how = t
+        ? `${esc(L.hostName)} is somewhere else, so this app brings their server to your computer. Open Minecraft → Multiplayer — it appears under <b>LAN</b>, or add the server <b>${esc(addr)}</b>.`
+        : `Open Minecraft → Multiplayer — it shows under <b>LAN</b>, or add the address below.`;
       return {
         beam: { mode: 'on', color: COLORS.friend },
         html: `<p class="eyebrow">${eyebrow}</p>
           <h1 class="display">${esc(L.hostName)} is hosting.</h1>
-          <p class="lead">Online since ${new Date(L.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Open Minecraft → Multiplayer — it shows under <b>LAN</b>, or add the address below.</p>
-          ${address(L.address)}${players(L.players)}${lanLine()}`,
+          <p class="lead">${how}</p>
+          ${address(addr)}${players(L.players)}${tunnelLine()}${lanLine()}`,
       };
+    }
     case 'resume':
       return {
         beam: { mode: 'charging', color: COLORS.stale, power: 0.15 },
@@ -211,8 +224,9 @@ function heroHtml() {
     default:
       return {
         beam: { mode: 'off' },
-        html: `<p class="eyebrow">${eyebrow}</p><h1 class="display">Nobody's online.</h1>
-          <p class="lead">Light the beacon — host the world from this computer and everyone on your Wi-Fi can join.</p>
+        html: `<p class="eyebrow">${eyebrow}</p><h1 class="display">${(S.roomOnline || []).length ? 'Nobody\'s hosting.' : 'Nobody\'s online.'}</h1>
+          <p class="lead">Light the beacon — host the world from this computer and ${S.settings.mode === 'room' ? 'everyone in the room can join, wherever they are' : 'everyone on your Wi-Fi can join'}.</p>
+          ${roomLine()}
           ${portWarn}${eula}<div class="hero-actions"><button class="btn primary big" id="startBtn" ${busy || !S.settings.eulaAccepted ? 'disabled' : ''}>Start server</button></div>`,
       };
   }
@@ -251,7 +265,24 @@ function lanLine() {
   const l = S.lanSync;
   if (!l) return '';
   if (!l.ok) return `<div class="syncline warn">${esc(l.error)}</div>`;
-  return `<div class="syncline ok">Synced over Wi-Fi · autosave #${l.have ?? '…'} of ${l.seq}${l.haveT ? ` · ${ago(l.haveT)}` : ''}</div>`;
+  return `<div class="syncline ok">World copy synced ${l.via === 'internet' ? 'over the internet' : 'over Wi-Fi'} · autosave #${l.have ?? '…'} of ${l.seq}${l.haveT ? ` · ${ago(l.haveT)}` : ''}</div>`;
+}
+function tunnelLine() {
+  const t = S.tunnel;
+  if (!t) return '';
+  return `<div class="syncline ok">Connected to ${esc(t.host)} ${t.via === 'direct' ? 'directly' : 'through the relay'}</div>`;
+}
+function meshLine() {
+  const m = S.meshPeers || [];
+  if (S.settings.mode !== 'room' || !m.length) return '';
+  return `<div class="syncline ok">Friends' apps connected: ${m.map((p) => `${esc(p.name)}${p.via === 'relay' ? ' (relay)' : ''}`).join(' · ')}</div>`;
+}
+function roomLine() {
+  const o = S.roomOnline || [];
+  if (S.settings.mode !== 'room') return '';
+  return o.length
+    ? `<div class="syncline ok">In the room now: ${o.map((p) => esc(p.name)).join(' · ')}</div>`
+    : '<div class="syncline">Nobody else in the room has the app open right now.</div>';
 }
 
 function renderTiles() {
@@ -263,7 +294,7 @@ function renderTiles() {
   const room = S.settings.room;
   const used = S.room && S.room.bytes ? Math.round((S.room.bytes / S.room.maxBytes) * 100) : null;
   const third = room
-    ? `<div class="panel tile"><div class="k">Room code</div><div class="code">${esc(room.code)}<button class="btn tiny" id="tileCopy">Copy</button></div>
+    ? `<div class="panel tile"><div class="k">Room code</div><div class="code">${esc(room.code)}<button class="btn tiny" id="tileCopy">Copy</button><button class="btn tiny primary" id="tileInvite">Invite</button></div>
         <div class="s">Share it with friends${used != null ? ` · cloud <b>${used}%</b> full` : ''}</div></div>`
     : `<div class="panel tile"><div class="k">Repository</div><div class="v" title="${esc(S.settings.repoUrl)}">${esc(slug ? slug.repo : '—')}</div>
         <div class="s"><b>${S.repoSizeMB == null ? '—' : `${S.repoSizeMB} MB`}</b> on disk${slug && slug.github ? ` · <a href="https://github.com/${esc(slug.slug)}/settings/access" target="_blank">invite friends</a>` : ''}</div></div>`;
@@ -274,6 +305,10 @@ function renderTiles() {
       <div class="s">Autosave every <b>${esc(w.autosaveMinutes ?? '?')} min</b> · checked ${ago(S.lastCheck)}</div></div>
     ${third}`;
   $('#tileCopy') && ($('#tileCopy').onclick = (e) => copyCode(e.target));
+  $('#tileInvite') && ($('#tileInvite').onclick = () => {
+    navigator.clipboard.writeText(inviteText());
+    toast('Invite copied! Paste it in your group chat.');
+  });
   $$('#tiles [data-goto]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); setPage(a.dataset.goto); }));
   $('#publishBtn').disabled = !!S.op;
 }

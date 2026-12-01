@@ -142,13 +142,23 @@ function lanAddress() {
   return candidates[0] ? candidates[0].address : '127.0.0.1';
 }
 
+// Busy if we can't bind it, or if something already answers on it (some servers
+// listen only on IPv6 "::", which an IPv4 bind test alone would miss).
 function portInUse(port) {
-  return new Promise((resolve) => {
+  const canBind = new Promise((resolve) => {
     const srv = net.createServer();
-    srv.once('error', (e) => resolve(e.code === 'EADDRINUSE' || e.code === 'EACCES'));
-    srv.once('listening', () => srv.close(() => resolve(false)));
+    srv.once('error', (e) => resolve(!(e.code === 'EADDRINUSE' || e.code === 'EACCES')));
+    srv.once('listening', () => srv.close(() => resolve(true)));
     srv.listen(port, '0.0.0.0');
   });
+  const answers = (host) => new Promise((resolve) => {
+    const s = net.connect(port, host);
+    const done = (v) => { s.destroy(); resolve(v); };
+    s.once('connect', () => done(true));
+    s.once('error', () => done(false));
+    s.setTimeout(800, () => done(false));
+  });
+  return Promise.all([canBind, answers('127.0.0.1'), answers('::1')]).then(([bind, a4, a6]) => !bind || a4 || a6);
 }
 
 module.exports = { McServer, LanAnnouncer, lanAddress, portInUse, stopOrphan };

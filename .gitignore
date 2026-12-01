@@ -3,3 +3,5 @@ dist/
 .DS_Store
 .wrangler/
 cloud/.wrangler/
+site/fonts/
+site/scene.js

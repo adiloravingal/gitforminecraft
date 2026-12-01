@@ -12,6 +12,7 @@ const os = require('os');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
 const { Transform } = require('stream');
+const { gitCommand, gitEnv } = require('./gitbin');
 
 const PREFERRED_PORT = 25580;
 
@@ -51,7 +52,10 @@ function lowPriority(child) {
 }
 
 class LanShare {
-  constructor({ repoDir, key, getLive, onAck, rateBytes = 2 * 1024 * 1024 }) {
+  constructor({ repoDir, key, getLive, onAck, rateBytes = 2 * 1024 * 1024, host = '0.0.0.0', port = PREFERRED_PORT, refs = ['refs/gfm/live'] }) {
+    this.bind = host;
+    this.wantPort = port;
+    this.refs = refs;
     this.repoDir = repoDir;
     this.key = key;
     this.getLive = getLive; // () => { session, seq, sha, host }
@@ -66,11 +70,11 @@ class LanShare {
       res.end();
     }));
     this.server.keepAliveTimeout = 5000;
-    for (const port of [PREFERRED_PORT, 0]) {
+    for (const port of [...new Set([this.wantPort, 0])]) {
       try {
         await new Promise((resolve, reject) => {
           this.server.once('error', reject);
-          this.server.listen(port, '0.0.0.0', () => { this.server.off('error', reject); resolve(); });
+          this.server.listen(port, this.bind, () => { this.server.off('error', reject); resolve(); });
         });
         this.port = this.server.address().port;
         return this.port;
@@ -87,7 +91,7 @@ class LanShare {
 
   gitArgs(extra) {
     // Only expose the live snapshot; hide branches, backups, remotes.
-    return ['-c', 'uploadpack.hideRefs=refs/', '-c', 'uploadpack.hideRefs=!refs/gfm/live', ...extra];
+    return ['-c', 'uploadpack.hideRefs=refs/', ...this.refs.flatMap((r) => ['-c', `uploadpack.hideRefs=!${r}`]), ...extra];
   }
 
   async handle(req, res) {
@@ -98,19 +102,19 @@ class LanShare {
 
     if (route === 'live' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify(this.getLive()));
+      return res.end(JSON.stringify(this.getLive ? this.getLive() : {}));
     }
 
     if (route === 'ack' && req.method === 'POST') {
       let body = '';
       for await (const c of req) { body += c; if (body.length > 4096) break; }
-      try { this.onAck(JSON.parse(body)); } catch {}
+      try { if (this.onAck) this.onAck(JSON.parse(body)); } catch {}
       res.writeHead(204);
       return res.end();
     }
 
     if (route === 'info/refs' && url.searchParams.get('service') === 'git-upload-pack') {
-      const p = spawn('git', this.gitArgs(['upload-pack', '--stateless-rpc', '--advertise-refs', '.']), { cwd: this.repoDir, windowsHide: true });
+      const p = spawn(gitCommand().bin, this.gitArgs(['upload-pack', '--stateless-rpc', '--advertise-refs', '.']), { cwd: this.repoDir, windowsHide: true, env: gitEnv() });
       lowPriority(p);
       res.writeHead(200, { 'Content-Type': 'application/x-git-upload-pack-advertisement', 'Cache-Control': 'no-cache' });
       res.write(`${pkt('# service=git-upload-pack\n')}0000`);
@@ -125,7 +129,7 @@ class LanShare {
       }
       this.busy = true;
       const done = () => { this.busy = false; };
-      const p = spawn('git', this.gitArgs(['upload-pack', '--stateless-rpc', '.']), { cwd: this.repoDir, windowsHide: true });
+      const p = spawn(gitCommand().bin, this.gitArgs(['upload-pack', '--stateless-rpc', '.']), { cwd: this.repoDir, windowsHide: true, env: gitEnv() });
       lowPriority(p);
       p.on('close', done);
       p.on('error', done);

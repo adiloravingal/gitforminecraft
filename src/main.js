@@ -80,6 +80,16 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   createTray();
 
+  // Windows/Linux: download updates in the background and install on quit.
+  // (macOS needs a paid Apple signature for that, so the app shows a Download button instead.)
+  if (app.isPackaged && process.platform !== 'darwin') {
+    try {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+      setInterval(() => autoUpdater.checkForUpdatesAndNotify().catch(() => {}), 6 * 3600 * 1000);
+    } catch {}
+  }
+
   // Close button → keep running in the tray (keeps Wi-Fi sync going while you play).
   win.on('close', (e) => {
     if (quitting) return;

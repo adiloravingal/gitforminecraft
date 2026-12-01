@@ -1,87 +1,91 @@
 # GitForMinecraft
 
-> **Rooms (default):** create a room, share the code (`moss-kite-ruby-42`), and anyone in
-> the room can host the world. No accounts needed. The world is backed up on a free
-> Cloudflare backend you deploy once (see [`cloud/README.md`](cloud/README.md)).
-> **GitHub repositories** are still supported as an advanced option (GitHub requires users to be 13+).
+One shared Minecraft Java (Fabric) world for a group of friends. **Anyone in the room can
+host it, wherever they are** — the world always follows the newest copy.
 
-Turn a GitHub repository into an "almost always online" Minecraft Java (Fabric) server.
-Whoever opens the app can host. The world syncs through GitHub, so the next person
-always continues where the last one stopped.
+Built so a 12-year-old can use it: no accounts, no Git, no port forwarding, no cost.
 
-Works on **macOS, Windows and Linux**.
+1. Install the app → type your Minecraft name → **Create room** (you get a code like `moss-kite-ruby-42`)
+2. Friends install it → **Join a room** with that code
+3. Whoever wants to play presses **Start**. Everyone else sees the world in Minecraft's
+   **Multiplayer → LAN** list, even from another house.
+
+Download page: `site/` (published to GitHub Pages). Not an official Minecraft product.
 
 ## How it works
 
 ```
- GitHub repo (only the LATEST world, no history)     Your app
- ├── mcsync.json        shared settings           ◀── version / RAM / autosave
- ├── .mcsync/lock.json  who is hosting + heartbeat ◀── checked before anyone can start
- └── server/            world, configs, mods/
+             ┌──────────── room on the free Cloudflare backend (cloud/) ────────────┐
+             │  latest-version pointer · hosting lock · world backup · who's online │
+             │  relay for networks that block peer-to-peer                          │
+             └───────────────▲──────────────────────────────▲───────────────────────┘
+                             │ live updates (WebSocket)     │
+   ┌─────────────────────────┴──────┐  encrypted mesh  ┌────┴───────────────────────────┐
+   │ Host's app                     │◀────────────────▶│ Friend's app                   │
+   │  runs the Fabric server        │  (Hyperswarm,    │  local port → host's server    │
+   │  autosaves every 2 min         │   hole punching) │  announces it in the LAN list  │
+   │  serves each autosave          │                  │  keeps a copy of every autosave│
+   └────────────────────────────────┘                  └────────────────────────────────┘
 ```
 
-1. **Open the app.** It shows either *"Alice is hosting, join at 192.168.1.20"* or **Start server**.
-2. **Start.** Get the newest world (from GitHub, or from a newer Wi-Fi copy on your laptop), claim the lock on GitHub (if someone beat you to it, you join them instead), launch Fabric.
-3. **While hosting, every autosave (default 2 min):**
-   - `save-off` → `save-all flush` → local snapshot → `save-on`
-   - Friends' apps on the same Wi-Fi **pull the changes straight from the host** (speed-capped, one at a time, low priority, so the game isn't affected).
-   - GitHub gets the **full world every 10 min** if at least one friend already has the latest copy, otherwise **every autosave**. In between, only a tiny heartbeat is uploaded.
-4. **Stop or quit.** Stop the server, upload the final world, release the lock, and keep a local backup.
-5. **Host's laptop died?** After about 7 minutes the lock counts as dead (sooner if friends can see over Wi-Fi that the host is gone). Anyone can **Take over**, automatically using **the newest copy**: their own Wi-Fi copy or GitHub's. The crashed host's un-uploaded work is never deleted. If it conflicts with the newer world, it goes to a `backup/<name>-<time>` branch.
+- **The world is a local git repo** on every computer (the app ships its own git).
+  Every save is a snapshot; only changed chunks ever travel.
+- **Hosting lock:** claiming it is atomic on the room server, so two people can never host at once.
+  Heartbeats keep it alive; ~7 min of silence (and no sign of the host on the mesh) frees it.
+- **While hosting:** each autosave goes to friends over the mesh immediately. The cloud gets
+  the full world every 10 min when a friend already holds the latest copy, otherwise every autosave.
+- **Taking over after a crash:** the new host asks the cloud *and every online friend* for the
+  newest autosave of the session and starts from that. If the newest copy is only on an offline
+  laptop, at most ~2 minutes are lost.
+- **No history piles up:** the cloud keeps the latest 3 versions; each host keeps the last
+  5 sessions as local backups (*Backups → Restore*).
+- **Joining from anywhere:** the friend's app opens a local port, tunnels it through the mesh to the
+  host's server, and announces it like "Open to LAN". Same Wi-Fi is detected and used directly.
 
-**GitHub never builds up history.** Every upload *replaces* the previous one, so the repo stays about the size of the world. A friend who hasn't opened the app for months downloads at most the current world. Rollback comes from the **local backups** (the last 5 sessions on whoever hosted, via *Backups → Restore*).
+## Code map
 
-The server also announces itself on your network the way "Open to LAN" does, so it shows up automatically in everyone's **Multiplayer** list.
+| Path | What |
+|---|---|
+| `src/core/host.js` | the brain: lock, sync, hosting, takeover, settings, backups |
+| `src/core/cloud.js` | room remote (talks to `cloud/`), live updates |
+| `src/core/mesh.js` | peer-to-peer mesh + relay fallback + TCP tunnels |
+| `src/core/lanshare.js` | read-only snapshot server (git smart-HTTP), speed-capped |
+| `src/core/runtime.js` | downloads Java (Adoptium) and Minecraft/Fabric with resume + progress |
+| `src/core/gitbin.js` | bundled git (dugite), system git for GitHub mode |
+| `ui/` | the app UI; `ui/scene.js` draws all artwork (no third-party images) |
+| `cloud/` | Cloudflare Worker + Durable Object backend ([cloud/README.md](cloud/README.md)) |
+| `site/` | download / help / parents page |
 
-**Keep the app open while you play**, even if you're not hosting. Closing the window keeps it running in the menu bar / system tray. That gives everyone an up-to-date Wi-Fi copy and near-instant handovers.
-
-## Setup (once)
-
-1. Create a **private repo** on GitHub.
-2. **Add your friends:** repo → *Settings → Collaborators → Add people* → their GitHub username.
-   They accept the invite from their email (or github.com/notifications). Collaborators get push access, which is required to host.
-3. Everyone installs **[Git](https://git-scm.com/downloads)**. Java and the Minecraft/Fabric server are downloaded automatically.
-4. Each person connects GitHub **one** of these ways:
-   - **SSH (recommended):** add their SSH key on GitHub (*Settings → SSH and GPG keys*), then paste the SSH URL `git@github.com:owner/repo.git` in the app.
-   - **HTTPS + token:** paste `https://github.com/owner/repo` and a fine-grained token (*Contents: Read and write* on that repo). Stored only on that computer.
-5. The first person picks the Minecraft version, RAM and all server settings (difficulty, game mode, seed, whitelist…) and clicks **Create world**. You can also import an existing singleplayer world.
-
-## Settings
-
-The **Settings** tab edits everything later:
-- **Server:** every `server.properties` option, with explanations. Unknown or mod-specific keys appear under *Advanced*.
-- **Players:** whitelist and operators work even when nobody is hosting (looked up via Mojang). Kick and ban work while hosting.
-- **Version & performance:** Minecraft/Fabric version, RAM, autosave interval.
-- **This computer:** repo URL, your name, token, join address.
-
-Settings can be changed when nobody is hosting, or by the current host (then press **Restart**).
-
-## Mods
-
-Use **Open mods folder**, drop in Fabric server mods (`.jar`), then either:
-- add them while you're hosting (they upload with the next autosave; restart the server to load them), or
-- press **Push my changes** while nobody is hosting.
-
-Fabric uses mods, not Bukkit/Paper plugins. Anything client-side, each player installs in their own Minecraft.
-
-## Running it
+## Develop
 
 ```bash
 npm install
-npm start            # desktop app (Electron)
-npm run headless     # same app, UI in your browser (good for a Linux box)
-npm run dist         # build an installer for this OS → dist/
+npm start                 # desktop app
+npm run headless          # same app in your browser
+cd cloud && npm run dev   # local room server; run the app with GFM_CLOUD_URL=http://127.0.0.1:8787
 ```
 
-Push a tag like `v1.0.0` (or run the workflow manually) and GitHub Actions builds
-installers for macOS (`.dmg`), Windows (`.exe`) and Linux (`.AppImage`, `.deb`).
-The builds aren't code-signed, so macOS needs right-click → Open the first time and
-Windows SmartScreen needs "More info → Run anyway".
+## Release
 
-## Good to know
+```bash
+npm version minor         # bumps package.json and tags vX.Y.Z
+git push --follow-tags    # GitHub Actions builds Mac (Apple + Intel), Windows, Linux → GitHub Release
+```
 
-- **Firewall:** the first time someone hosts, allow **Java** and **GitForMinecraft** through the firewall on *private networks* (macOS/Windows will ask). Java is for players; the app is for Wi-Fi sync (port 25580).
-- **Wi-Fi that blocks devices from seeing each other** (common on campus/hostel Wi-Fi): then neither joining nor Wi-Fi sync works. Test with a phone hotspot. Sync still works through GitHub.
-- **Branch protection:** the app replaces `main` on every upload, so don't enable "block force pushes" on `main`.
-- **Don't edit files in the repo while someone else hosts.** Use *Push my changes* when nobody is hosting.
-- Local data lives in `~/.gitformc/` (world copy, downloaded Java/Fabric, settings, backups).
+Windows and Linux update themselves; Mac shows a "New version · Download" button
+(automatic Mac updates need a paid Apple Developer ID).
+
+Builds are unsigned (free), so the first launch shows an "unknown developer" warning —
+`site/` has a picture guide. Mac builds are ad-hoc signed, so macOS offers **Open Anyway**
+rather than calling the app damaged.
+
+## Advanced: GitHub repository instead of a room
+
+Still supported (Setup → *Advanced*). Needs a GitHub account (13+), Git with SSH keys or a token.
+The repo's `main` branch is replaced on every save, so don't protect it against force pushes.
+
+## Limits of the free setup
+
+- Cloud backup up to ~900 MB per room, 5 GB across all rooms; unused rooms are deleted after 90 days.
+- ~100k requests/day on the free Cloudflare plan — plenty for dozens of active rooms.
+- The relay (for networks that block peer-to-peer) counts against that budget; direct links don't.

@@ -96,12 +96,23 @@ export class Room extends DurableObject {
       bytes: this.ctx.storage.sql.databaseSize,
       maxBytes: MAX_ROOM_BYTES,
       serverNow: now,
+      online: this.online(),
     };
+  }
+
+  // Who has the app open in this room right now (from their live connection).
+  online() {
+    const seen = new Map();
+    for (const ws of this.ctx.getWebSockets('app')) {
+      const a = ws.deserializeAttachment();
+      if (a && a.machineId) seen.set(a.machineId, { machineId: a.machineId, name: a.name });
+    }
+    return [...seen.values()];
   }
 
   broadcast() {
     const msg = JSON.stringify({ type: 'state', state: this.state() });
-    for (const ws of this.ctx.getWebSockets()) { try { ws.send(msg); } catch {} }
+    for (const ws of this.ctx.getWebSockets('app')) { try { ws.send(msg); } catch {} }
   }
 
   async fetch(req) {
@@ -127,8 +138,20 @@ export class Room extends DurableObject {
     if (p === '/ws') {
       if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'Expected WebSocket' }, 426);
       const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1]);
+      this.ctx.acceptWebSocket(pair[1], ['app']);
       pair[1].send(JSON.stringify({ type: 'state', state: this.state() }));
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+
+    // Relay for friends whose networks block direct peer-to-peer. Each frame is
+    // [36-byte destination id][bytes]; the server swaps in the sender's id and forwards.
+    if (p === '/relay') {
+      if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'Expected WebSocket' }, 426);
+      const me = (url.searchParams.get('me') || '').slice(0, 36);
+      if (!me) return json({ error: 'bad request' }, 400);
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1], [`relay:${me}`]);
+      pair[1].serializeAttachment({ relay: me });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
 
@@ -267,7 +290,32 @@ export class Room extends DurableObject {
     await this.ctx.storage.setAlarm(Date.now() + 24 * 3600 * 1000);
   }
 
-  webSocketMessage() {}
-  webSocketClose(ws, code) { try { ws.close(code); } catch {} }
+  webSocketMessage(ws, msg) {
+    const a = ws.deserializeAttachment() || {};
+    if (a.relay) {
+      if (typeof msg === 'string' || msg.byteLength < 36) return;
+      const bytes = new Uint8Array(msg);
+      const dest = new TextDecoder().decode(bytes.subarray(0, 36)).trim();
+      const out = new Uint8Array(bytes.length);
+      out.set(new TextEncoder().encode(a.relay.padEnd(36, ' ').slice(0, 36)), 0);
+      out.set(bytes.subarray(36), 36);
+      for (const target of this.ctx.getWebSockets(`relay:${dest}`)) { try { target.send(out); } catch {} }
+      return;
+    }
+    // App presence: { type: 'hello', machineId, name }
+    if (typeof msg !== 'string') return;
+    let m;
+    try { m = JSON.parse(msg); } catch { return; }
+    if (m.type === 'hello' && m.machineId) {
+      ws.serializeAttachment({ machineId: String(m.machineId).slice(0, 36), name: String(m.name || '?').slice(0, 32) });
+      this.broadcast();
+    }
+  }
+
+  webSocketClose(ws, code) {
+    const a = ws.deserializeAttachment() || {};
+    try { ws.close(code); } catch {}
+    if (a.machineId) this.broadcast();
+  }
   webSocketError() {}
 }

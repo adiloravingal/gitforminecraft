@@ -31,6 +31,8 @@ const { parseProps, writeProps } = require('./props');
 const { McServer, LanAnnouncer, lanAddress, portInUse, stopOrphan } = require('./mcserver');
 const { LanShare, getLive, ack, lanUrl } = require('./lanshare');
 const cloud = require('./cloud');
+const { Mesh } = require('./mesh');
+const gitbin = require('./gitbin');
 
 const MINUTE = Number(process.env.GFM_MINUTE_MS) || 60000; // tests shrink time
 const WORLD_CFG = 'mcsync.json';
@@ -107,7 +109,13 @@ class Host extends EventEmitter {
       world: null,
       repoSizeMB: null,
       share: null, // host: { port, seq, peers: [{ name, seq, t }] }
-      lanSync: null, // friend: { ok, host, seq, have, t, error }
+      lanSync: null, // friend: { ok, host, seq, have, t, error, via: 'wifi' | 'internet' }
+      meshPeers: [], // friends' apps connected to us right now: [{ machineId, name, via }]
+      roomOnline: [], // everyone with the app open in this room (from the cloud)
+      tunnel: null, // friend: { port, via, host } — local port Minecraft connects to
+      update: null, // { version, url } when a newer app version is published
+      appVersion: require('../../package.json').version,
+      siteUrl: config.SITE_URL,
       backups: [],
     };
 
@@ -206,6 +214,9 @@ class Host extends EventEmitter {
       });
       // Live updates from the room: someone started/stopped hosting or saved.
       this._remote.on('state', (st) => {
+        const online = (st.online || []).filter((o) => o.machineId !== this.cfg.machineId);
+        if (JSON.stringify(online) !== JSON.stringify(this.state.roomOnline)) this.set({ roomOnline: online });
+        if (this.mesh) this.mesh.setOnline(online.map((o) => o.machineId));
         const origin = this._lastOrigin;
         const changedPtr = st.pointer && st.pointer.commit !== origin;
         if (this.state.hosting) return;
@@ -219,6 +230,7 @@ class Host extends EventEmitter {
   get pidFile() { return path.join(config.HOME, 'server.pid'); }
 
   get git() {
+    gitbin.setPreferSystem(!this.roomMode && !!this.cfg.repoUrl);
     const name = this.cfg.playerName || 'player';
     return new Git({
       cwd: this.repoDir,
@@ -433,7 +445,7 @@ class Host extends EventEmitter {
       await g.run(['init', '-q'], { quiet: true });
       await g.run(['symbolic-ref', 'HEAD', 'refs/heads/main'], { quiet: true });
     }
-    if (this.roomMode) this.remote.connect();
+    if (this.roomMode) { this.remote.connect(); await this.ensureMesh(); }
     if (!this.roomMode && !fs.existsSync(path.join(this.repoDir, '.git'))) {
       fs.mkdirSync(path.dirname(this.repoDir), { recursive: true });
       this.log(`Downloading the world from GitHub (first time only)…`);
@@ -517,8 +529,9 @@ class Host extends EventEmitter {
       initialized: !!world,
       world,
       lastCheck: Date.now(),
-      localPortBusy: this.state.hosting ? false : await portInUse(this.serverPort()),
+      localPortBusy: this.state.hosting || this.state.tunnel ? false : await portInUse(this.serverPort()),
     });
+    this.updateTunnel().catch(() => {});
     return { lock, world };
   }
 
@@ -578,7 +591,7 @@ class Host extends EventEmitter {
       const newer = await this.lanNewerThan(R);
       if (newer) {
         target = newer.sha;
-        this.log(`Using the newer world from ${newer.meta.host}'s Wi-Fi copy (autosave #${newer.meta.seq}; ${this.cloudName} has #${newer.githubSeq}).`);
+        this.log(`Using ${newer.meta.host}'s newer autosave #${newer.meta.seq} from a friend's copy (${this.cloudName} only had #${newer.githubSeq}).`);
       }
     }
     if (base) await this.resetMeta(base);
@@ -625,6 +638,7 @@ class Host extends EventEmitter {
       session: s.id,
       address: this.joinAddress(),
       lan: this.share ? { ip: lanAddress(), port: this.share.port, key: s.key } : null,
+      mcPort: this.serverPort(),
       startedAt: s.startedAt,
       heartbeat: Date.now(),
       staleAfterMs: this.autosaveMs() * 3 + MINUTE,
@@ -721,12 +735,17 @@ class Host extends EventEmitter {
       }
 
       await stopOrphan(this.pidFile, (l) => this.log(l, 'warn'));
+      this.step('world', 'Asking friends for the newest copy…');
+      await this.collectNewestFromPeers().catch(() => {});
       this.step('world', 'Merging the newest copy…');
       this.log('Getting the latest world…');
       await this.syncLocalToRemote();
       this.ensureRepoFiles();
 
       const port = this.serverPort();
+      if (this.mesh) this.mesh.closeForward('mc');
+      if (this.tunnelAnnouncer) this.tunnelAnnouncer.stop();
+      if (this.state.tunnel) this.set({ tunnel: null });
       if (await portInUse(port)) throw new Error(`Port ${port} is already in use on this computer — is another Minecraft server running?`);
       const launch = await this.prepareLaunch();
 
@@ -750,6 +769,8 @@ class Host extends EventEmitter {
       this.sess.lastFull = Date.now();
       await this.delRef(REF.lan);
       this.set({ hosting: true, lastSync: Date.now(), githubLastFull: Date.now(), lanSync: null });
+      this.allowTunnels();
+      await this.updateTunnel();
       await this.launch(launch);
     });
   }
@@ -769,6 +790,7 @@ class Host extends EventEmitter {
       });
       await this.share.start();
       this.log(`Wi-Fi sync ready on port ${this.share.port}`);
+      this.allowTunnels();
     } catch (e) {
       this.share = null;
       this.log(`Wi-Fi sync unavailable (${e.message}); friends will use ${this.cloudName}.`, 'warn');
@@ -780,6 +802,108 @@ class Host extends EventEmitter {
     if (this.share) this.share.stop();
     this.share = null;
     this.set({ share: null });
+    this.allowTunnels();
+  }
+
+  // ---------------- mesh (room members anywhere) ----------------
+
+  async ensureMesh() {
+    if (!this.roomMode) return;
+    const key = this.cfg.room.code;
+    if (this.mesh && this._meshKey === key) return;
+    if (this.mesh) await this.mesh.stop().catch(() => {});
+    this._meshKey = key;
+    this.mesh = new Mesh({
+      code: key, machineId: this.cfg.machineId, name: this.cfg.playerName,
+      relayUrl: this.remote.relayUrl(), log: (l, k) => this.log(l, k),
+    });
+    this.mesh.on2('newest', () => this.newestCopyInfo());
+    this.mesh.on('peers', () => { this.set({ meshPeers: this.mesh.list() }); this.updateTunnel().catch(() => {}); });
+    // Every app shares its own snapshots (read-only, only through the mesh) so a
+    // friend taking over can grab the newest copy from whoever has it.
+    this.peerShare = new LanShare({ repoDir: this.repoDir, key: crypto.randomBytes(16).toString('hex'), host: '127.0.0.1', port: 0, refs: [REF.live, REF.lan] });
+    await this.peerShare.start().catch(() => { this.peerShare = null; });
+    this.allowTunnels();
+    await this.mesh.start();
+  }
+
+  allowTunnels() {
+    if (!this.mesh) return;
+    const ports = new Set();
+    if (this.peerShare) ports.add(this.peerShare.port);
+    if (this.state.hosting || this.sess) {
+      ports.add(this.serverPort());
+      if (this.share) ports.add(this.share.port);
+    }
+    this.mesh.allowed = ports;
+  }
+
+  async newestCopyInfo() {
+    let best = null;
+    for (const ref of [REF.live, REF.lan]) {
+      const sha = await this.ref(ref);
+      const meta = sha && (await this.metaOf(sha));
+      if (meta && (!best || (meta.session === best.session && meta.seq > best.seq))) best = { ...meta, ref };
+    }
+    if (!best || !this.peerShare) return null;
+    return { session: best.session, seq: best.seq, host: best.host, ref: best.ref, sharePort: this.peerShare.port, key: this.peerShare.key };
+  }
+
+  // Before hosting: ask every online friend whether they hold a newer copy of the
+  // current session than GitHub/the cloud (e.g. the host crashed mid-game), and fetch it.
+  async collectNewestFromPeers() {
+    if (!this.mesh || !this.mesh.peers.size) return;
+    const R = await this.ref(this.originRef());
+    const rMeta = R && (await this.metaOf(R));
+    if (!rMeta) return;
+    const mine = await this.ref(REF.lan);
+    const myMeta = mine && (await this.metaOf(mine));
+    let bestSeq = myMeta && myMeta.session === rMeta.session ? Math.max(myMeta.seq, rMeta.seq) : rMeta.seq;
+    let best = null;
+    const peers = [...this.mesh.peers.values()];
+    const replies = await Promise.all(peers.map((p) => p.request({ type: 'newest' }, 5000).then((r) => ({ p, r }))));
+    for (const { p, r } of replies) {
+      if (r && r.session === rMeta.session && r.seq > bestSeq) { bestSeq = r.seq; best = { p, r }; }
+    }
+    if (!best) return;
+    this.step('world', `Getting the newest copy from ${best.p.info.name}…`);
+    const fwd = await this.mesh.forward(best.p.info.machineId, best.r.sharePort, { key: 'newest' });
+    try {
+      await this.git.run(['fetch', '--no-tags', '--no-write-fetch-head', `http://127.0.0.1:${fwd.port}/${best.r.key}`, `+${best.r.ref}:${REF.lan}`], { quiet: true });
+      this.log(`Got the newest world from ${best.p.info.name}'s copy (autosave #${best.r.seq}).`);
+    } catch (e) {
+      this.log(`Couldn't copy the newest world from ${best.p.info.name}: ${e.message}`, 'warn');
+    } finally {
+      fwd.close();
+    }
+  }
+
+  // Friend side: make the host's game reachable on this computer and announce it
+  // in Minecraft's LAN list — unless we can already reach the host on the same Wi-Fi.
+  async updateTunnel() {
+    const lock = this.state.remoteLock;
+    const peer = this.mesh && lock && !this.isMine(lock) && !this.state.hosting && this.isAlive(lock) ? this.mesh.peers.get(lock.machineId) : null;
+    const sameWifi = this.state.lanSync && this.state.lanSync.ok && this.state.lanSync.via === 'wifi';
+    if (!peer || sameWifi || !lock.mcPort) {
+      if (this.state.tunnel) {
+        this.mesh && this.mesh.closeForward('mc');
+        if (this.tunnelAnnouncer) this.tunnelAnnouncer.stop();
+        this.set({ tunnel: null });
+      }
+      return;
+    }
+    const existing = this.mesh.forwards.get('mc');
+    const reuse = existing && existing.machineId === lock.machineId && existing.remotePort === lock.mcPort;
+    const preferPort = reuse ? existing.port : (await portInUse(25565)) ? 0 : 25565;
+    const fwd = await this.mesh.forward(lock.machineId, lock.mcPort, { host: '0.0.0.0', preferPort, key: 'mc' });
+    if (!this.tunnelAnnouncer) this.tunnelAnnouncer = new LanAnnouncer();
+    const t = this.state.tunnel;
+    if (!t || t.port !== fwd.port || t.host !== lock.hostName || t.via !== peer.t.kind) {
+      const world = (this.cfg.room && this.cfg.room.name) || 'Minecraft';
+      this.tunnelAnnouncer.start(`${world} — hosted by ${lock.hostName}`, fwd.port);
+      this.set({ tunnel: { port: fwd.port, via: peer.t.kind, host: lock.hostName } });
+      this.log(`${lock.hostName}'s server is reachable on this computer at localhost${fwd.port === 25565 ? '' : `:${fwd.port}`} (${peer.t.kind === 'direct' ? 'direct connection' : 'via relay'}).`);
+    }
   }
 
   publishShareState() {
@@ -1141,23 +1265,40 @@ class Host extends EventEmitter {
       return;
     }
     let live;
+    let lan = lock.lan;
+    let via = 'wifi';
     try {
-      live = await getLive(lock.lan);
-    } catch (e) {
-      this.set({ lanSync: { ok: false, host: lock.hostName, error: `Can't reach the host over Wi-Fi — using ${this.cloudName} instead`, t: Date.now() } });
-      return;
+      if (process.env.GFM_NO_WIFI) throw new Error('test: pretend we are not on the same Wi-Fi');
+      live = await getLive(lan, 2000);
+    } catch {
+      // Not on the same Wi-Fi: go through the room mesh instead.
+      const peer = this.mesh && this.mesh.peers.get(lock.machineId);
+      if (peer) {
+        try {
+          const fwd = await this.mesh.forward(lock.machineId, lock.lan.port, { key: 'share' });
+          lan = { ...lock.lan, ip: '127.0.0.1', port: fwd.port };
+          live = await getLive(lan, 6000);
+          via = 'internet';
+        } catch {}
+      }
+      if (!live) {
+        this.set({ lanSync: { ok: false, host: lock.hostName, error: `Can't reach ${lock.hostName}'s computer right now — using ${this.cloudName} instead`, t: Date.now() } });
+        this.updateTunnel().catch(() => {});
+        return;
+      }
     }
     const prev = this.state.lanSync || {};
-    this.set({ lanSync: { ...prev, ok: true, host: lock.hostName, session: live.session, seq: live.seq, t: Date.now(), error: null } });
+    this.set({ lanSync: { ...prev, ok: true, via, host: lock.hostName, session: live.session, seq: live.seq, t: Date.now(), error: null } });
+    this.updateTunnel().catch(() => {});
     const have = await this.ref(REF.lan);
     if (!live.sha || have === live.sha) {
-      if (have === live.sha) ack(lock.lan, { name: this.cfg.playerName, machineId: this.cfg.machineId, seq: live.seq });
+      if (have === live.sha) ack(lan, { name: this.cfg.playerName, machineId: this.cfg.machineId, seq: live.seq });
       return;
     }
     await sleep(Math.random() * 4000); // spread friends out
     try {
-      await this.enqueue('_wifi', () => this.git.run(['-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=20', 'fetch', '--no-tags', '--no-write-fetch-head', lanUrl(lock.lan), `+refs/gfm/live:${REF.lan}`], { quiet: true, nice: true }));
-      await ack(lock.lan, { name: this.cfg.playerName, machineId: this.cfg.machineId, seq: live.seq });
+      await this.enqueue('_wifi', () => this.git.run(['-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=20', 'fetch', '--no-tags', '--no-write-fetch-head', lanUrl(lan), `+refs/gfm/live:${REF.lan}`], { quiet: true, nice: true }));
+      await ack(lan, { name: this.cfg.playerName, machineId: this.cfg.machineId, seq: live.seq });
       this.set({ lanSync: { ...this.state.lanSync, have: live.seq, haveT: Date.now() } });
     } catch {
       // host busy serving someone else, retry next tick
@@ -1177,7 +1318,23 @@ class Host extends EventEmitter {
     }).catch(() => {});
   }
 
+  // Is there a newer release of the app? (Windows/Linux also auto-update via electron-updater.)
+  async checkUpdate() {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${config.APP_REPO}/releases/latest`, {
+        headers: { 'User-Agent': 'GitForMinecraft', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000),
+      });
+      if (!r.ok) return;
+      const j = await r.json();
+      const latest = String(j.tag_name || '').replace(/^v/, '');
+      const cmp = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+      if (latest && cmp(latest, this.state.appVersion) > 0) this.set({ update: { version: latest, url: config.SITE_URL } });
+    } catch {}
+  }
+
   startBackgroundChecks() {
+    this.checkUpdate();
+    this.updTimer = setInterval(() => this.checkUpdate(), 6 * 3600 * 1000);
     // Never leave a server running if this process goes away.
     process.once('exit', () => this.mc.kill());
     stopOrphan(this.pidFile, (l) => this.log(l, 'warn')).catch(() => {});
@@ -1212,15 +1369,28 @@ class Host extends EventEmitter {
   async leaveRoom() {
     if (this.state.hosting) throw new Error('Stop hosting first');
     if (this._remote) { this._remote.close(); this._remote = null; }
+    await this.stopMesh();
     await this.updateSettings({ room: null, repoUrl: '' });
   }
 
+  async stopMesh() {
+    if (this.tunnelAnnouncer) this.tunnelAnnouncer.stop();
+    if (this.peerShare) this.peerShare.stop();
+    this.peerShare = null;
+    if (this.mesh) await this.mesh.stop().catch(() => {});
+    this.mesh = null;
+    this._meshKey = null;
+    this.set({ meshPeers: [], roomOnline: [], tunnel: null });
+  }
+
   async shutdown() {
+    clearInterval(this.updTimer);
     if (this._remote) this._remote.close();
     clearInterval(this.bgTimer);
     clearInterval(this.lanTimer);
     if (this.state.hosting) await this.stopHosting();
     this.stopShare();
+    await this.stopMesh();
   }
 }
 

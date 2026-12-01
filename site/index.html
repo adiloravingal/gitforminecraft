@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GitForMinecraft — play your world with friends</title>
+  <meta name="description" content="A free app that lets you and your friends share one Minecraft Java world. Anyone in the room can host it, wherever they are." />
+  <link rel="icon" href="icon.png" />
+  <style>
+    @font-face { font-family: 'Pixelify Sans'; src: url('fonts/PixelifySans.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('fonts/Inter.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+    :root {
+      --panel: rgba(13, 15, 34, 0.74); --line: rgba(167, 139, 250, 0.18); --text: #eceeff; --muted: #9aa0c8; --dim: #62688f;
+      --grass: #4ade80; --grass-2: #22c55e; --ink: #04230f; --diamond: #5eead4; --ender: #a78bfa; --gold: #fbbf24;
+      --px: 'Pixelify Sans', ui-monospace, monospace; --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --notch: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; background: #05060d; color: var(--text); font: 16px/1.6 var(--sans); }
+    #sky { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; }
+    main { position: relative; z-index: 1; max-width: 1080px; margin: 0 auto; padding: 0 24px 60px; }
+    a { color: var(--diamond); }
+    h1, h2, h3 { font-family: var(--px); font-weight: 600; letter-spacing: 0.01em; margin: 0; }
+    h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.02; }
+    h2 { font-size: 34px; margin-bottom: 14px; }
+    h3 { font-size: 20px; margin-bottom: 6px; }
+    .eyebrow { font-family: var(--px); color: var(--ender); letter-spacing: 0.14em; text-transform: uppercase; font-size: 14px; }
+    .lead { color: var(--muted); font-size: 19px; max-width: 52ch; }
+    .panel { background: var(--panel); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--line); clip-path: var(--notch); padding: 24px; }
+    nav { display: flex; align-items: center; gap: 10px; padding: 20px 0; font: 600 20px var(--px); }
+    nav img { width: 34px; height: 34px; }
+    nav .links { margin-left: auto; display: flex; gap: 22px; font: 500 16px var(--px); }
+    nav .links a { color: var(--muted); text-decoration: none; }
+    nav .links a:hover { color: var(--text); }
+    .hero { display: grid; grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: 20px; min-height: 560px; }
+    .hero canvas { width: 100%; height: 520px; }
+    .btn { display: inline-flex; align-items: center; gap: 10px; font: 600 19px/1 var(--px); text-decoration: none; padding: 16px 24px 19px; clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px); }
+    .btn.primary { color: var(--ink); background: linear-gradient(#6ff09a, var(--grass) 45%, var(--grass-2)); box-shadow: inset 0 -5px 0 #15803d, inset 0 2px 0 rgba(255, 255, 255, 0.45); }
+    .btn.ghost { color: var(--text); background: linear-gradient(#2a2e58, #20234a); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(167, 139, 250, 0.25); font-size: 16px; padding: 12px 16px 14px; }
+    .btn:hover { filter: brightness(1.12); }
+    .downloads { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 12px; }
+    .small { font-size: 14px; color: var(--dim); }
+    section { margin-top: 90px; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .step .n { font: 600 42px var(--px); color: var(--grass); }
+    .step p { color: var(--muted); margin: 6px 0 0; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tabs button { font: 500 16px var(--px); color: var(--muted); background: rgba(13, 15, 34, 0.7); border: 0; padding: 9px 16px; cursor: pointer; clip-path: var(--notch); box-shadow: inset 0 0 0 1px var(--line); }
+    .tabs button.on { color: var(--text); background: #262a55; }
+    .guide { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+    .guide ol { margin: 0; padding-left: 22px; color: var(--muted); }
+    .guide li { margin-bottom: 10px; }
+    .guide li b { color: var(--text); }
+    /* mock OS dialogs, drawn in HTML (no screenshots) */
+    .mock { border-radius: 12px; padding: 22px; font: 14px system-ui, -apple-system, 'Segoe UI', sans-serif; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); }
+    .mock.mac { background: #ececec; color: #222; text-align: center; max-width: 330px; margin: 0 auto; }
+    .mock.mac .ico { width: 58px; height: 58px; margin: 0 auto 10px; }
+    .mock.mac b { display: block; font-size: 14px; margin-bottom: 6px; }
+    .mock.mac .row { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+    .mock.mac .row span { padding: 6px; border-radius: 6px; background: #fff; border: 1px solid #ccc; }
+    .mock.mac .row span.hl { background: #0a84ff; color: #fff; border-color: #0a84ff; outline: 3px solid var(--gold); outline-offset: 2px; }
+    .mock.win { background: #0b5cad; color: #fff; border-radius: 0; max-width: 400px; margin: 0 auto; }
+    .mock.win h4 { font: 300 24px 'Segoe UI', system-ui, sans-serif; margin: 0 0 12px; }
+    .mock.win u { cursor: default; }
+    .mock.win .hl { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .mock.win .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    .mock.win .btns span { border: 2px solid #fff; padding: 5px 16px; }
+    .mock.term { background: #0a0b12; color: #c8cdea; font-family: ui-monospace, Menlo, monospace; border-radius: 8px; }
+    .parents { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .parents p { color: var(--muted); margin: 0; }
+    details { border-top: 1px solid var(--line); padding: 14px 0; }
+    details summary { cursor: pointer; font: 500 18px var(--px); }
+    details p { color: var(--muted); margin: 10px 0 0; }
+    footer { margin-top: 90px; color: var(--dim); font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 22px; }
+    @media (max-width: 860px) {
+      .hero, .guide, .parents { grid-template-columns: 1fr; }
+      .hero canvas { height: 360px; order: -1; }
+      .steps { grid-template-columns: 1fr; }
+      nav .links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <main>
+    <nav><img src="icon.png" alt="" /> GitForMinecraft
+      <div class="links"><a href="#how">How it works</a><a href="#install">Install help</a><a href="#parents">For parents</a><a href="#faq">FAQ</a></div>
+    </nav>
+
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Free · Minecraft Java · Fabric</p>
+        <h1>Your world.<br>Always ready to play.</h1>
+        <p class="lead">One shared world for you and your friends. Whoever is online starts it — from home, a friend's house, anywhere. Everyone else just joins.</p>
+        <div class="downloads" id="downloads"></div>
+        <p class="small" id="otherOs"></p>
+      </div>
+      <canvas id="island"></canvas>
+    </div>
+
+    <section id="how">
+      <p class="eyebrow">How it works</p>
+      <h2>Three steps. No accounts.</h2>
+      <div class="steps">
+        <div class="panel step"><div class="n">1</div><h3>Make a room</h3><p>Open the app, type your Minecraft name, press <b>Create room</b>. You get a code like <code>moss-kite-ruby-42</code>.</p></div>
+        <div class="panel step"><div class="n">2</div><h3>Share the code</h3><p>Friends install the app and press <b>Join a room</b> with your code. That's it.</p></div>
+        <div class="panel step"><div class="n">3</div><h3>Anyone can host</h3><p>Whoever wants to play presses <b>Start</b>. The world is saved and passed on automatically, so it's always the latest — even if the last host's computer is off.</p></div>
+      </div>
+    </section>
+
+    <section id="install">
+      <p class="eyebrow">First time opening it</p>
+      <h2>"Unknown developer"? That's normal.</h2>
+      <p class="lead">We're a free project, so we haven't paid Apple or Microsoft to sign the app. Your computer warns you the first time. Here's how to open it anyway — you only do this once.</p>
+      <div class="tabs" id="guideTabs"><button data-g="mac">Mac</button><button data-g="win">Windows</button><button data-g="linux">Linux</button></div>
+
+      <div class="panel guide" data-guide="mac">
+        <ol>
+          <li>Open the downloaded file and drag <b>GitForMinecraft</b> into <b>Applications</b>.</li>
+          <li>Double-click it. Your Mac says it can't check it — click <b>Done</b>.</li>
+          <li>Open <b>System Settings → Privacy &amp; Security</b>, scroll down, and click <b>Open Anyway</b> next to GitForMinecraft.</li>
+          <li>Click <b>Open</b> once more. From now on it opens normally.</li>
+          <li><span class="small">Older Macs: instead, right-click the app → <b>Open</b> → <b>Open</b>.</span></li>
+        </ol>
+        <div class="mock mac">
+          <img class="ico" src="icon.png" alt="" />
+          <b>"GitForMinecraft" was blocked to protect your Mac.</b>
+          <div>System Settings → Privacy &amp; Security</div>
+          <div class="row"><span class="hl">Open Anyway</span><span>Done</span></div>
+        </div>
+      </div>
+
+      <div class="panel guide" data-guide="win" hidden>
+        <ol>
+          <li>Run <b>GitForMinecraft-windows-setup.exe</b>.</li>
+          <li>If a blue box says <b>Windows protected your PC</b>, click <b>More info</b>.</li>
+          <li>Click <b>Run anyway</b>. It installs in a few seconds and opens.</li>
+          <li>When it asks about the <b>firewall</b> the first time you host, tick <b>Private networks</b> and click <b>Allow</b>, so friends can connect.</li>
+        </ol>
+        <div class="mock win">
+          <h4>Windows protected your PC</h4>
+          <p>Microsoft Defender SmartScreen prevented an unrecognised app from starting.</p>
+          <p><u class="hl">More info</u></p>
+          <div class="btns"><span class="hl">Run anyway</span><span>Don't run</span></div>
+        </div>
+      </div>
+
+      <div class="panel guide" data-guide="linux" hidden>
+        <ol>
+          <li>Download the <b>.AppImage</b> (any distro) or <b>.deb</b> (Ubuntu, Debian, Mint).</li>
+          <li>AppImage: right-click it → <b>Properties</b> → <b>Permissions</b> → tick <b>Allow executing as program</b>. Or use the command on the right.</li>
+          <li>Double-click to open.</li>
+        </ol>
+        <div class="mock term">$ chmod +x GitForMinecraft-linux-*.AppImage<br>$ ./GitForMinecraft-linux-*.AppImage</div>
+      </div>
+    </section>
+
+    <section id="parents">
+      <p class="eyebrow">For parents</p>
+      <h2>What this app does</h2>
+      <div class="parents">
+        <div class="panel"><h3>No accounts, no personal data</h3><p>Kids only type a nickname. There is no sign-up, no email, no chat, and no ads. The app keeps a random device id so it can tell computers apart.</p></div>
+        <div class="panel"><h3>Who can join</h3><p>Only people who have the room code. Codes look like <code>moss-kite-ruby-42</code>, so they're hard to guess. Share them like a house key — only with friends.</p></div>
+        <div class="panel"><h3>Where the world is stored</h3><p>On the computers of the friends in the room, plus a backup copy on a free Cloudflare server. Rooms that nobody uses for 90 days are deleted automatically.</p></div>
+        <div class="panel"><h3>Minecraft itself</h3><p>Each player needs their own Minecraft: Java Edition account. Hosting starts Mojang's official server software and needs the Minecraft EULA to be accepted. The connection between friends is encrypted.</p></div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <p class="eyebrow">Questions</p>
+      <h2>FAQ</h2>
+      <details><summary>Is it really free?</summary><p>Yes. It runs on free services and your own computers. If it ever gets very popular we'll say so here first.</p></details>
+      <details><summary>My friend can't join.</summary><p>Make sure everyone has the app open in the same room. On school or work networks peer-to-peer can be blocked; the app then uses a slower relay automatically. The first time you host, allow the app and Java through the firewall.</p></details>
+      <details><summary>What if the host's computer crashes?</summary><p>The world is autosaved every couple of minutes and copied to friends and the cloud. After a few minutes someone else can press <b>Take over</b> and continue from the newest copy.</p></details>
+      <details><summary>Can we use mods?</summary><p>Yes — the server runs Fabric. Put server mods in the mods folder from the app; they're shared with everyone in the room.</p></details>
+      <details><summary>Which Minecraft versions?</summary><p>Any recent Java version that Fabric supports. You pick it when you create the world.</p></details>
+    </section>
+
+    <footer>
+      GitForMinecraft is a free, open project. NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.<br>
+      Fonts: Pixelify Sans, Inter (SIL Open Font License). Peer-to-peer networking: Hyperswarm. Server: Fabric. All artwork is original.
+    </footer>
+  </main>
+
+  <script src="scene.js"></script>
+  <script>
+    new Cosmos.Starfield(document.getElementById('sky'));
+    new Cosmos.Island(document.getElementById('island'), { seed: 7 }).setState({ mode: 'on', color: '#4ade80' });
+
+    const REL = 'https://github.com/adiloravingal/gitforminecraft/releases/latest/download/';
+    const files = {
+      macArm: ['Mac (Apple chip)', 'GitForMinecraft-mac-arm64.dmg'],
+      macIntel: ['Mac (Intel)', 'GitForMinecraft-mac-x64.dmg'],
+      win: ['Windows', 'GitForMinecraft-windows-setup.exe'],
+      linux: ['Linux (AppImage)', 'GitForMinecraft-linux-x86_64.AppImage'],
+      deb: ['Linux (.deb)', 'GitForMinecraft-linux-amd64.deb'],
+    };
+    const ua = navigator.userAgent;
+    const os = /Windows/.test(ua) ? 'win' : /Mac/.test(ua) ? 'mac' : /Linux|X11/.test(ua) ? 'linux' : 'win';
+    const order = os === 'mac' ? ['macArm', 'macIntel'] : os === 'linux' ? ['linux', 'deb'] : ['win'];
+    const dl = document.getElementById('downloads');
+    order.forEach((k, i) => {
+      const a = document.createElement('a');
+      a.className = `btn ${i === 0 ? 'primary' : 'ghost'}`;
+      a.href = REL + files[k][1];
+      a.textContent = `Download for ${files[k][0]}`;
+      dl.appendChild(a);
+    });
+    const others = Object.keys(files).filter((k) => !order.includes(k));
+    document.getElementById('otherOs').innerHTML = (os === 'mac' ? 'Not sure which Mac? Apple menu → About This Mac: "Chip: Apple M…" means Apple chip. · ' : '')
+      + 'Also for: ' + others.map((k) => `<a href="${REL + files[k][1]}">${files[k][0]}</a>`).join(' · ');
+
+    const tabs = document.querySelectorAll('#guideTabs button');
+    const show = (g) => {
+      tabs.forEach((b) => b.classList.toggle('on', b.dataset.g === g));
+      document.querySelectorAll('[data-guide]').forEach((p) => (p.hidden = p.dataset.guide !== g));
+    };
+    tabs.forEach((b) => (b.onclick = () => show(b.dataset.g)));
+    show(os);
+  </script>
+</body>
+</html>
