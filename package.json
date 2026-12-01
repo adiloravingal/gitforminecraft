@@ -72,7 +72,9 @@
       ],
       "category": "Game",
       "icon": "assets/icon.png",
-      "artifactName": "GitForMinecraft-linux-${arch}.${ext}"
+      "artifactName": "GitForMinecraft-linux-${arch}.${ext}",
+      "maintainer": "GitForMinecraft <adiloravingal@users.noreply.github.com>",
+      "synopsis": "Play a shared Minecraft Java world with friends"
     }
   },
   "devDependencies": {
