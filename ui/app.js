@@ -290,7 +290,7 @@ function renderTiles() {
   const slug = githubSlug(S.settings.repoUrl);
   const sync = S.hosting
     ? (S.share && S.share.peers && S.share.peers.length ? `${S.share.peers.length} Wi-Fi ${S.share.peers.length === 1 ? 'copy' : 'copies'}` : 'Cloud only')
-    : (S.lanSync && S.lanSync.ok ? 'Wi-Fi' : 'Cloud');
+    : (S.lanSync && S.lanSync.ok ? (S.lanSync.via === 'internet' ? 'Internet' : 'Wi-Fi') : 'Cloud');
   const room = S.settings.room;
   const used = S.room && S.room.bytes ? Math.round((S.room.bytes / S.room.maxBytes) * 100) : null;
   const third = room

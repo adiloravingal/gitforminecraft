@@ -31,5 +31,5 @@ Test locally without deploying: `npm run dev`, then run the app with
 - ~10 ms CPU per request → the server never hashes or unzips anything; the app verifies every piece.
 - 100k requests/day → apps get live updates over a hibernating WebSocket instead of polling;
   hosts send a tiny heartbeat instead of re-uploading.
-- 100k rows written/day, 5 GB total, 1 GB per room → rooms are capped at ~900 MB and
+- 100k rows written/day, 5 GB total, 1 GB per room → rooms are capped at 250 MB and
   rooms unused for 90 days are deleted automatically.

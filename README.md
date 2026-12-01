@@ -12,6 +12,12 @@ Built so anyone can use it: no accounts, no Git, no port forwarding, no cost.
 
 Download page: https://freeminecrafthosting.adiloravingal.com (`site/`, published with GitHub Pages). Not an official Minecraft product.
 
+![A friend hosting from another house — their world shows up in your LAN list](docs/screenshots/remote.png)
+
+| You're hosting | Starting up |
+|---|---|
+| ![Hosting](docs/screenshots/hosting.png) | ![Loading screen](docs/screenshots/loading.png) |
+
 ## How it works
 
 ```
@@ -84,8 +90,12 @@ rather than calling the app damaged.
 Still supported (Setup → *Advanced*). Needs a GitHub account (13+), Git with SSH keys or a token.
 The repo's `main` branch is replaced on every save, so don't protect it against force pushes.
 
+## License
+
+MIT — see [LICENSE](LICENSE).
+
 ## Limits of the free setup
 
-- Cloud backup up to ~900 MB per room, 5 GB across all rooms; unused rooms are deleted after 90 days.
+- Cloud backup up to 250 MB per room (5 GB across all rooms); unused rooms are deleted after 90 days.
 - ~100k requests/day on the free Cloudflare plan — plenty for dozens of active rooms.
 - The relay (for networks that block peer-to-peer) counts against that budget; direct links don't.

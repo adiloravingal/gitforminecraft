@@ -190,7 +190,7 @@ class CloudRemote extends EventEmitter {
     const flush = async () => {
       if (!frames.length) return;
       const r = await this.req('/objects/put', { method: 'POST', body: Buffer.concat(frames) });
-      if (r.status === 413) throw new CloudError('Your world is too big for the free cloud backup (about 900 MB max).');
+      if (r.status === 413) throw new CloudError("Your world is bigger than the free cloud backup allows (250 MB). It still syncs between friends' computers.");
       if (!r.ok) throw new CloudError(r.data.error || `Upload failed (${r.status})`);
       sent += size;
       frames = [];

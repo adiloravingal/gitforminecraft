@@ -11,7 +11,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { WORDS } from './words.js';
 
-const MAX_ROOM_BYTES = 900 * 1024 * 1024; // free plan: 1 GB per room, 5 GB per account
+const MAX_ROOM_BYTES = 250 * 1024 * 1024; // free plan has 5 GB in total, so keep room for ~20 full rooms
 const PART = 1024 * 1024; // object bytes per SQLite row
 const KEEP_VERSIONS = 3; // cloud keeps the latest few world versions
 const IDLE_DELETE_MS = 90 * 24 * 3600 * 1000; // rooms unused for 90 days are deleted
