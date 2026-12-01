@@ -1,0 +1,56 @@
+{
+  "name": "gitforminecraft",
+  "productName": "GitForMinecraft",
+  "version": "1.0.0",
+  "description": "Host a shared Minecraft Java (Fabric) world from whoever is online, synced through a GitHub repository.",
+  "main": "src/main.js",
+  "bin": {
+    "gitforminecraft": "src/headless.js"
+  },
+  "scripts": {
+    "start": "electron .",
+    "headless": "node src/headless.js",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT",
+  "build": {
+    "appId": "com.gitforminecraft.app",
+    "productName": "GitForMinecraft",
+    "files": [
+      "src/**/*",
+      "ui/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.games"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

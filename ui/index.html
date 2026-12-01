@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GitForMinecraft</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <div class="brand"><canvas id="logo" width="28" height="28" aria-hidden="true"></canvas><span>GitForMinecraft</span></div>
+    <nav class="tabs" id="nav" hidden>
+      <button data-page="home" class="on">Home</button>
+      <button data-page="console">Console</button>
+      <button data-page="config">Settings</button>
+    </nav>
+    <div class="top-right">
+      <button class="chip progress-chip" id="progressChip" hidden></button>
+      <div class="chip status-chip" id="statusChip" hidden><i></i><span></span></div>
+      <button class="icon-btn" id="refreshBtn" title="Check for updates now" aria-label="Refresh">
+        <svg viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M7 1h4v2h2v2h2v4h-2v2h-2v2H7v-2h4V9h2V5h-2V3H7V1ZM5 5h2v2H1V1h2v2h2v2Zm-2 4v2h2v2h2v2H5v-2H3v-2H1V9h2Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ First run ============ -->
+  <main id="viewSetup" class="view center" hidden>
+    <div class="welcome wide">
+      <canvas class="island small" id="setupIsland"></canvas>
+      <div class="welcome-head">
+        <p class="eyebrow">Welcome, traveller</p>
+        <h1 class="display">Play together</h1>
+        <p class="lead">Make a room for your world, or join a friend's room with their code. Anyone in the room can start the server.</p>
+        <label class="name-field">Your Minecraft name
+          <input id="setupName" autocomplete="off" spellcheck="false" placeholder="Steve" />
+        </label>
+      </div>
+      <div class="choose">
+        <form class="panel form" id="createForm">
+          <h2 class="h2">Create a room</h2>
+          <label>World name <input name="name" placeholder="Our world" maxlength="40" autocomplete="off" /></label>
+          <button class="btn primary big" type="submit">Create room</button>
+          <small class="muted">You get a room code to share with friends.</small>
+        </form>
+        <form class="panel form" id="joinForm">
+          <h2 class="h2">Join a room</h2>
+          <label>Room code <input name="code" placeholder="moss-kite-ruby-42" autocomplete="off" spellcheck="false" required /></label>
+          <button class="btn big" type="submit">Join</button>
+          <small class="muted">Ask your friend for their room code.</small>
+        </form>
+      </div>
+      <details class="advanced" id="githubDetails">
+        <summary>Advanced: use a GitHub repository instead</summary>
+        <form id="setupForm" class="panel form">
+          <label>GitHub repository
+            <input name="repoUrl" placeholder="git@github.com:you/your-world.git" required autocomplete="off" spellcheck="false" />
+            <small>Have SSH keys on GitHub? Use the <b>git@github.com:…</b> form. Otherwise HTTPS + a token. GitHub accounts are for ages 13+.</small>
+          </label>
+          <label>GitHub token <span class="opt">optional · HTTPS only</span>
+            <input name="token" type="password" placeholder="github_pat_…" autocomplete="off" />
+          </label>
+          <button class="btn" type="submit">Connect GitHub repository</button>
+        </form>
+      </details>
+    </div>
+  </main>
+
+  <!-- ============ Create world ============ -->
+  <main id="viewInit" class="view" hidden>
+    <div class="init-head">
+      <p class="eyebrow">New world</p>
+      <h1 class="display">Shape your world</h1>
+      <p class="lead" id="initLead">Set things up once; after that everyone in the room just presses Start. Everything can be changed later.</p>
+    </div>
+    <form id="initForm" class="init-grid">
+      <section class="panel">
+        <h2 class="h2">Server</h2>
+        <div class="form">
+          <label>Minecraft version <select name="mcVersion" id="versionSelect"><option>Loading…</option></select></label>
+          <label>RAM for the server <select name="memoryMB" id="initMemory"></select></label>
+          <label>Autosave every <select name="autosaveMinutes" id="initAutosave"></select></label>
+          <label>Import an existing world <span class="opt">optional</span>
+            <div class="inline">
+              <input name="importPath" id="importPath" placeholder="Folder that contains level.dat" spellcheck="false" />
+              <button type="button" class="btn" id="pickFolder" hidden>Browse</button>
+            </div>
+            <small>Singleplayer saves live in <code>.minecraft/saves/&lt;World&gt;</code>.</small>
+          </label>
+          <p class="muted small">Runs <b>Fabric</b>. Drop server mods into <code>server/mods</code> later — they sync to everyone.</p>
+        </div>
+      </section>
+      <section class="panel"><div id="initProps"></div></section>
+      <div class="init-actions"><button class="btn primary big" type="submit">Create world</button></div>
+    </form>
+  </main>
+
+  <!-- ============ Home ============ -->
+  <main id="viewHome" class="view" hidden>
+    <section class="hero">
+      <div class="hero-text" id="heroText"></div>
+      <div class="hero-art"><canvas class="island" id="homeIsland"></canvas></div>
+    </section>
+
+    <section class="tiles" id="tiles"></section>
+
+    <section class="row2">
+      <div class="panel">
+        <h2 class="h2">Mods &amp; files</h2>
+        <p class="muted small">Drop Fabric server mods (<code>.jar</code>) in the mods folder. While hosting they upload with the next autosave — then Restart. Otherwise press <b>Upload my changes</b>.</p>
+        <div class="btn-row">
+          <button class="btn" data-open="mods">Open mods folder</button>
+          <button class="btn" data-open="server">Server folder</button>
+          <button class="btn" id="publishBtn">Upload my changes</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 class="h2">Backups on this computer</h2>
+        <p class="muted small">Your world each time you stopped hosting (newest 5). The cloud only keeps the latest few.</p>
+        <ul class="list" id="backupList"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ Console ============ -->
+  <main id="viewConsole" class="view" hidden>
+    <section class="panel console-panel">
+      <div class="console-head">
+        <h2 class="h2">Console</h2>
+        <div class="seg" id="logFilter">
+          <button data-f="all" class="on">All</button>
+          <button data-f="mc">Server</button>
+          <button data-f="app">Sync</button>
+        </div>
+      </div>
+      <div class="console" id="console"></div>
+      <form id="cmdForm" class="cmd">
+        <span>/</span><input id="cmdInput" placeholder="Server command — time set day · gamerule … · tp Alex Bob" autocomplete="off" spellcheck="false" disabled />
+      </form>
+    </section>
+  </main>
+
+  <!-- ============ Settings ============ -->
+  <main id="viewConfig" class="view" hidden>
+    <div class="cfg">
+      <aside class="cfg-nav" id="cfgTabs">
+        <p class="eyebrow">Settings</p>
+        <button data-tab="props" class="on">Server</button>
+        <button data-tab="players">Players</button>
+        <button data-tab="runtime">Version &amp; sync</button>
+        <button data-tab="local">This computer</button>
+      </aside>
+      <div class="cfg-body">
+        <div class="note" id="cfgLockNote" hidden></div>
+
+        <section data-pane="props">
+          <h1 class="display sm">Server settings</h1>
+          <p class="lead">Saved to <code>server.properties</code> in the repo — everyone who hosts uses the same settings.</p>
+          <div id="cfgProps" class="panel"></div>
+          <div class="savebar"><button class="btn primary" id="savePropsBtn">Save server settings</button></div>
+        </section>
+
+        <section data-pane="players" hidden>
+          <h1 class="display sm">Players</h1>
+          <p class="lead">Works even when nobody is hosting — names are looked up with Mojang.</p>
+          <div class="grid2">
+            <div class="panel">
+              <h2 class="h2">Whitelist</h2>
+              <p class="muted small">Only used when <b>Whitelist</b> is on in Server settings.</p>
+              <ul class="list" id="wlList"></ul>
+              <form class="inline" data-padd="whitelist-add"><input placeholder="Minecraft username" required spellcheck="false" /><button class="btn primary">Add</button></form>
+            </div>
+            <div class="panel">
+              <h2 class="h2">Operators</h2>
+              <p class="muted small">Ops can use commands like <code>/gamemode</code>, <code>/tp</code>, <code>/time</code>.</p>
+              <ul class="list" id="opList"></ul>
+              <form class="inline" data-padd="op"><input placeholder="Minecraft username" required spellcheck="false" /><button class="btn primary">Make op</button></form>
+            </div>
+          </div>
+          <div class="panel" style="margin-top:16px">
+            <h2 class="h2">Online now</h2>
+            <div id="onlineList"></div>
+          </div>
+        </section>
+
+        <section data-pane="runtime" hidden>
+          <h1 class="display sm">Version &amp; sync</h1>
+          <p class="lead">Shared by everyone. Changes apply the next time someone starts (or after Restart).</p>
+          <div class="panel form two">
+            <label>Minecraft version <select id="rtVersion"></select>
+              <small>Upgrading is fine; <b>never downgrade</b>. Mods must support the new version.</small></label>
+            <label>Fabric loader <input id="rtLoader" spellcheck="false" /><small>Usually leave as is.</small></label>
+            <label>Server RAM <select id="rtMemory"></select><small>Taken from the host's RAM. Modpacks: 6–8 GB.</small></label>
+            <label>Autosave every <select id="rtAutosave"></select><small>Also how often friends get a Wi-Fi copy. Max you can lose if the host's laptop dies.</small></label>
+            <label>Full GitHub upload every <select id="rtGithub"></select><small>Used while a friend has a Wi-Fi copy. Alone, every autosave goes to GitHub.</small></label>
+          </div>
+          <div class="savebar"><button class="btn primary" id="saveRuntimeBtn">Save</button></div>
+        </section>
+
+        <section data-pane="local" hidden>
+          <h1 class="display sm">This computer</h1>
+          <p class="lead">Only affects this computer. Never uploaded.</p>
+          <div class="panel form" id="roomPanel">
+            <h2 class="h2">Room</h2>
+            <div class="room-code"><span id="roomCodeText"></span><button class="btn tiny" id="copyRoomCode">Copy</button></div>
+            <small class="muted">Anyone with this code can join and host this world — share it only with friends.</small>
+            <div class="btn-row"><button class="btn danger" id="leaveRoom">Leave room</button></div>
+          </div>
+          <form id="localForm" class="panel form" style="margin-top:16px">
+            <label>Your Minecraft name <input name="playerName" spellcheck="false" /></label>
+            <label>Join address override <input name="addressOverride" placeholder="auto (your Wi-Fi IP)" spellcheck="false" />
+              <small>Leave empty — friends on the same Wi-Fi use your local IP automatically.</small></label>
+            <details class="advanced"><summary>Advanced</summary>
+              <div class="form" style="margin-top:14px">
+                <label>GitHub repository <input name="repoUrl" spellcheck="false" placeholder="(not used — this world is in a room)" /></label>
+                <label>GitHub token <input name="token" type="password" autocomplete="off" />
+                  <small>HTTPS only. Leave empty to keep the current one. Type <code>-</code> to remove it.</small></label>
+                <label>Room server <input name="cloudUrl" spellcheck="false" placeholder="(built in)" /></label>
+              </div>
+            </details>
+            <div class="btn-row end"><button class="btn primary">Save</button></div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ Loading screen ============ -->
+  <div class="loader" id="loader" hidden>
+    <div class="loader-card panel">
+      <canvas class="island tiny" id="loaderIsland"></canvas>
+      <div class="loader-body">
+        <p class="eyebrow" id="loaderEyebrow">Please wait</p>
+        <h2 class="display sm" id="loaderTitle"></h2>
+        <div class="xp" id="loaderBar"></div>
+        <div class="loader-meta"><span id="loaderDetail"></span><span id="loaderEta"></span></div>
+        <ol class="steps" id="loaderSteps"></ol>
+        <div class="loader-error" id="loaderError" hidden></div>
+        <div class="btn-row end">
+          <button class="btn" id="loaderConsole">Show console</button>
+          <button class="btn" id="loaderHide">Hide</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="scene.js"></script>
+  <script src="props.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

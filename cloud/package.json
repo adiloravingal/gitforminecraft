@@ -1,0 +1,14 @@
+{
+  "name": "gitforminecraft-rooms",
+  "private": true,
+  "description": "Free Cloudflare backend for GitForMinecraft rooms: room codes, hosting lock, world storage.",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "login": "wrangler login"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  },
+  "type": "module"
+}
