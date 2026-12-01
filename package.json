@@ -1,7 +1,7 @@
 {
   "name": "gitforminecraft",
   "productName": "GitForMinecraft",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Play a shared Minecraft Java (Fabric) world with friends: anyone in the room can host, wherever they are.",
   "main": "src/main.js",
   "bin": {
